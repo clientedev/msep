@@ -4,7 +4,6 @@ import { Button } from "@/components/ui/button";
 import { trpc } from "@/lib/trpc";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Label } from "@/components/ui/label";
-import { Skeleton } from "@/components/ui/skeleton";
 import { useState } from "react";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
@@ -12,8 +11,8 @@ import { Download, FileText } from "lucide-react";
 import { toast } from "sonner";
 
 export default function Reports() {
-  const { data: students, isLoading: studentsLoading } = trpc.students.list.useQuery();
-  const { data: ranking, isLoading: rankingLoading } = trpc.progress.getRanking.useQuery();
+  const { data: students = [], isLoading: studentsLoading } = trpc.students.list.useQuery();
+  const { data: ranking = [], isLoading: rankingLoading } = trpc.progress.getRanking.useQuery();
   const [selectedStudent, setSelectedStudent] = useState<string>("");
 
   const { data: studentProgress } = trpc.progress.getStudentProgress.useQuery(
@@ -21,89 +20,24 @@ export default function Reports() {
     { enabled: !!selectedStudent }
   );
 
-  const handleExportPDF = async () => {
-    try {
-      toast.loading("Gerando PDF...");
-      
-      // Create a simple PDF export using the browser's print functionality
-      const printWindow = window.open("", "_blank");
-      if (!printWindow) {
-        toast.error("Não foi possível abrir janela de impressão");
-        return;
-      }
-
-      const selectedStudentData = students?.find((s) => s.id === parseInt(selectedStudent));
-      const progress = parseFloat(studentProgress?.progressPercentage?.toString() || "0");
-
-      const htmlContent = `
-        <!DOCTYPE html>
-        <html>
-          <head>
-            <title>Relatório de Avaliação - ${selectedStudentData?.name}</title>
-            <style>
-              body { font-family: Arial, sans-serif; margin: 20px; }
-              h1 { color: #333; }
-              .info { margin: 20px 0; }
-              .progress-bar { width: 100%; height: 20px; background: #eee; border-radius: 10px; overflow: hidden; }
-              .progress-fill { height: 100%; background: #3b82f6; width: ${progress}%; }
-              table { width: 100%; border-collapse: collapse; margin: 20px 0; }
-              th, td { border: 1px solid #ddd; padding: 12px; text-align: left; }
-              th { background: #f5f5f5; }
-            </style>
-          </head>
-          <body>
-            <h1>Relatório de Avaliação MSEP</h1>
-            <div class="info">
-              <p><strong>Aluno:</strong> ${selectedStudentData?.name}</p>
-              <p><strong>Email:</strong> ${selectedStudentData?.email || "-"}</p>
-              <p><strong>Matrícula:</strong> ${selectedStudentData?.registrationNumber || "-"}</p>
-              <p><strong>Data do Relatório:</strong> ${new Date().toLocaleDateString("pt-BR")}</p>
-            </div>
-            
-            <h2>Progresso Geral</h2>
-            <div class="info">
-              <p><strong>Percentual de Conclusão:</strong> ${typeof progress === 'number' ? progress.toFixed(1) : '0'}%</p>
-              <div class="progress-bar">
-                <div class="progress-fill"></div>
-              </div>
-            </div>
-
-            <h2>Instruções</h2>
-            <p>Este é um relatório preliminar. Para um relatório completo com gráficos e análises detalhadas, utilize a função de exportação Excel.</p>
-          </body>
-        </html>
-      `;
-
-      printWindow.document.write(htmlContent);
-      printWindow.document.close();
-      printWindow.print();
-      
-      toast.success("PDF gerado com sucesso");
-    } catch (error) {
-      toast.error("Erro ao gerar PDF");
-    }
-  };
-
   const handleExportExcel = async () => {
     try {
       toast.loading("Gerando Excel...");
       
-      // Create CSV content
       const headers = ["Nome", "Email", "Matrícula", "Progresso (%)", "Status"];
-      const rows = ranking?.map((student) => [
+      const rows = ranking.map((student) => [
         student.name,
         student.email || "-",
         student.registrationNumber || "-",
         student.progressPercentage?.toFixed(1) || "0",
         student.progressPercentage && student.progressPercentage >= 75 ? "Concluído" : "Em Progresso",
-      ]) || [];
+      ]);
 
       const csvContent = [
         headers.join(","),
         ...rows.map((row) => row.join(",")),
       ].join("\n");
 
-      // Create blob and download
       const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
       const link = document.createElement("a");
       const url = URL.createObjectURL(blob);
@@ -144,10 +78,6 @@ export default function Reports() {
           </CardHeader>
           <CardContent className="space-y-4">
             <div className="flex gap-3 flex-wrap">
-              <Button onClick={handleExportPDF} disabled={rankingLoading} className="gap-2">
-                <FileText className="h-4 w-4" />
-                Exportar PDF
-              </Button>
               <Button onClick={handleExportExcel} disabled={rankingLoading} variant="outline" className="gap-2">
                 <Download className="h-4 w-4" />
                 Exportar Excel
@@ -163,22 +93,18 @@ export default function Reports() {
           <CardContent className="space-y-4">
             <div>
               <Label htmlFor="student">Selecione um Aluno</Label>
-              {studentsLoading ? (
-                <Skeleton className="h-10 w-full mt-2" />
-              ) : (
-                <Select value={selectedStudent} onValueChange={setSelectedStudent}>
-                  <SelectTrigger id="student">
-                    <SelectValue placeholder="Selecione um aluno" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {students?.map((student) => (
-                      <SelectItem key={student.id} value={student.id.toString()}>
-                        {student.name}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              )}
+              <Select value={selectedStudent} onValueChange={setSelectedStudent}>
+                <SelectTrigger id="student">
+                  <SelectValue placeholder="Selecione um aluno" />
+                </SelectTrigger>
+                <SelectContent>
+                  {students.map((student) => (
+                    <SelectItem key={student.id} value={student.id.toString()}>
+                      {student.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
             </div>
 
             {selectedStudent && studentProgress && (
@@ -202,11 +128,6 @@ export default function Reports() {
                   <p className="text-sm text-gray-600 mb-2">Status</p>
                   {getStatusBadge(parseFloat(studentProgress.progressPercentage.toString()))}
                 </div>
-
-                <Button onClick={handleExportPDF} className="w-full gap-2">
-                  <FileText className="h-4 w-4" />
-                  Exportar Relatório Individual em PDF
-                </Button>
               </div>
             )}
           </CardContent>
@@ -217,13 +138,7 @@ export default function Reports() {
             <CardTitle>Ranking de Alunos</CardTitle>
           </CardHeader>
           <CardContent>
-            {rankingLoading ? (
-              <div className="space-y-2">
-                {[...Array(5)].map((_, i) => (
-                  <Skeleton key={i} className="h-12 w-full" />
-                ))}
-              </div>
-            ) : ranking && ranking.length > 0 ? (
+            {ranking && ranking.length > 0 ? (
               <div className="overflow-x-auto">
                 <Table>
                   <TableHeader>
